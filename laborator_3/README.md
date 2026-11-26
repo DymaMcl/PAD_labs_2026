@@ -99,6 +99,10 @@ Comanda construiește executabilele, pornește proxy-ul și cele trei replici pe
 go build -o ../laborator_3/backend.exe ../laborator_3/backend/main.go
 ```
 
+### Panou web
+
+Deschide [panoul local](http://127.0.0.1:8090/) după pornire. Panoul afișează sănătatea și circuitul fiecărei replici, contoarele proxy-ului și rezultatul citirii unui cont cu antetul `X-Cache`. Poți invalida cache-ul, aplica sau elimina defecte pe o replică și lansa un test scurt în paralel cu p50, p95, p99 și distribuția răspunsurilor. Panoul este inclus în executabilul proxy-ului. Testul din browser folosește un număr fix de clienți simultani, iar benchmark-ul din secțiunea 6 programează cererile la o rată fixă.
+
 În PowerShell, cu sistemul pornit:
 
 ```powershell

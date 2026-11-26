@@ -96,6 +96,8 @@ func (p *Proxy) checkHealth(ctx context.Context, b *backend) {
 
 func (p *Proxy) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", serveDashboard)
+	mux.HandleFunc("PUT /admin/backends/{index}/faults", p.setBackendFaults)
 	mux.HandleFunc("GET /accounts/{id}", p.serveAccount)
 	mux.HandleFunc("DELETE /admin/cache", func(w http.ResponseWriter, r *http.Request) {
 		p.cache.clear()
@@ -104,9 +106,9 @@ func (p *Proxy) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET /stats", func(w http.ResponseWriter, r *http.Request) {
 		states := make(map[string]any, len(p.backends))
-		for _, b := range p.backends {
+		for index, b := range p.backends {
 			b.breaker.mu.Lock()
-			states[b.url] = map[string]any{"healthy": b.healthy.Load(), "breaker": b.breaker.state}
+			states[b.url] = map[string]any{"index": index, "healthy": b.healthy.Load(), "breaker": b.breaker.state}
 			b.breaker.mu.Unlock()
 		}
 		w.Header().Set("Content-Type", "application/json")
