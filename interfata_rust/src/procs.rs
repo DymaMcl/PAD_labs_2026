@@ -155,7 +155,8 @@ impl Supervisor {
 
         let mut child = Command::new(&spec.program)
             .args(&spec.args)
-            .current_dir(&lab.dir)
+            .envs(spec.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+            .current_dir(spec.dir.as_ref().unwrap_or(&lab.dir))
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -315,6 +316,8 @@ mod tests {
                 name: "test".into(),
                 program: prog,
                 args,
+                env: vec![("PAD_TEST".into(), "1".into())],
+                dir: None,
                 unique: false,
                 oneshot: true,
             },
