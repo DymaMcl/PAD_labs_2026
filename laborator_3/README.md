@@ -87,6 +87,10 @@ Variabilele de mediu urmează formatul Go pentru durate (de exemplu, `150ms`, `1
 
 ## 5. Rulare
 
+**Cel mai simplu:** dublu-clic pe `PORNESTE.bat` din folderul principal al repository-ului. Se deschide panoul web comun (scris în Rust); acolo alegi tab-ul **Laboratorul 3**. Din panou pornești replicile și proxy-ul, injectezi defecte, rulezi scenariul critic (fără protecții vs. cu protecții) și benchmark-ul, fără comenzi în terminal.
+
+Manual, din terminal:
+
 Cu Go 1.22 sau ulterior, din acest director:
 
 ```sh
