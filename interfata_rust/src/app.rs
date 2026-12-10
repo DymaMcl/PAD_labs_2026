@@ -1,6 +1,6 @@
 //! Rutele API ale panoului.
 
-use crate::commands::{build_spec, valid_name, Kind, Lab};
+use crate::commands::{build_spec, valid_name, Kind, Lab, LAB3_PROXY_PORT};
 use crate::http::{Request, Response};
 use crate::json;
 use crate::procs::Supervisor;
@@ -59,6 +59,7 @@ impl App {
                 status: 204,
                 content_type: "text/plain".into(),
                 body: vec![],
+                headers: vec![],
             },
             ("GET", "/api/info") => self.info(),
             ("POST", "/api/lab") => self.select_lab(req),
@@ -79,6 +80,7 @@ impl App {
             _ if p.starts_with("/api/accounts/") => {
                 self.proxy(req, ACCOUNTS_ADMIN_PORT, "/api/accounts")
             }
+            _ if p.starts_with("/api/lab3/") => self.proxy(req, LAB3_PROXY_PORT, "/api/lab3"),
             ("GET", _) => Response::error(404, "pagina inexistenta"),
             _ => Response::error(405, "metoda nepermisa"),
         }
@@ -215,6 +217,7 @@ impl App {
                 status: 200,
                 content_type: "application/json; charset=utf-8".into(),
                 body,
+                headers: vec![],
             },
             Err(_) => Response::error(404, "registrul nu exista inca"),
         }
@@ -234,6 +237,7 @@ impl App {
                 status: up.status,
                 content_type: up.content_type,
                 body: up.body,
+                headers: up.headers,
             },
             Err(e) => Response::error(502, &e),
         }
