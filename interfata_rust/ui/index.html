@@ -12,14 +12,15 @@
     <div class="logo">⚙</div>
     <div>
       <h1>Panou de control PAD</h1>
-      <div class="sub">interfață web în Rust · laboratoarele 1 și 2 · Dumitru Micleușanu</div>
+      <div class="sub">interfață web în Rust · laboratoarele 1, 2 și 3 · Dumitru Micleușanu</div>
     </div>
   </div>
   <nav class="tabs" id="labTabs"></nav>
   <div class="chips">
     <span class="chip" id="chipGo">Go: …</span>
-    <span class="chip" id="chipBroker"><i></i>broker</span>
+    <span class="chip lab12-only" id="chipBroker"><i></i>broker</span>
     <span class="chip lab2-only" id="chipAccounts"><i></i>serviciu conturi</span>
+    <span class="chip lab3-only" id="chipProxy"><i></i>proxy + replici</span>
   </div>
 </header>
 
@@ -41,7 +42,7 @@
       </div>
     </section>
 
-    <section class="card">
+    <section class="card lab12-only">
       <h2>Producer</h2>
       <div class="grid2">
         <label>mesaje<input id="pCount" type="number" value="5" min="1"></label>
@@ -53,7 +54,7 @@
       <button onclick="startProducer()">▶ Trimite mesajele</button>
     </section>
 
-    <section class="card">
+    <section class="card lab12-only">
       <h2>Consumer</h2>
       <div class="grid2">
         <label>nume<input id="cName" value="c1"></label>
@@ -184,7 +185,76 @@
       </section>
     </div>
 
-    <section class="card">
+    <!-- ───── Laboratorul 3 ───── -->
+    <div class="lab3-only">
+      <section class="card scenario">
+        <h2><span class="num">1</span> Pornește sistemul: 3 replici + reverse proxy</h2>
+        <p class="explain">Proxy-ul (<code>:8090</code>) distribuie citirile de sold prin <b>round-robin</b> între trei replici ale serviciului de conturi (<code>:8091–8093</code>). Răspunsurile se păstrează în <b>cache</b>, iar proxy-ul se apără de replicile lente sau căzute cu <b>timeout, retry, circuit breaker și bulkhead</b>.</p>
+        <div class="row gap">
+          <label class="inline">cache TTL <select id="l3Ttl" style="width:150px"><option value="1s">1 s (implicit)</option><option value="5s">5 s</option><option value="30s">30 s</option><option value="0s">fără cache</option></select></label>
+          <label class="check" style="margin:0"><input id="l3Bypass" type="checkbox"> fără protecții</label>
+        </div>
+        <div class="row gap mt">
+          <button class="primary" onclick="startLab3System()">▶ Pornește sistemul</button>
+          <button class="danger" onclick="stopLab3System()">■ Oprește sistemul</button>
+          <button class="ghost" onclick="restartProxy()">↻ Repornește proxy-ul cu setările de mai sus</button>
+          <a class="linkbtn" href="http://127.0.0.1:8090/" target="_blank">Panoul propriu al proxy-ului ↗</a>
+        </div>
+      </section>
+
+      <section class="card scenario">
+        <h2><span class="num">2</span> Citește un cont prin proxy — cache HIT / MISS / STALE</h2>
+        <p class="explain">Prima citire ajunge la o replică (<b>MISS</b>). Următoarele, în intervalul TTL, vin direct din cache (<b>HIT</b>). Dacă replicile nu răspund, proxy-ul poate servi o copie mai veche (<b>STALE</b>).</p>
+        <div class="row gap">
+          <label class="inline">cont <input id="l3Acc" value="ACC-1" style="width:110px"></label>
+          <button onclick="readAccount(1)">Citește</button>
+          <button onclick="readAccount(5)">Citește de 5 ori</button>
+          <button class="ghost" onclick="invalidateCache()">Golește cache-ul</button>
+        </div>
+        <table class="tbl mt"><thead><tr><th>#</th><th>HTTP</th><th>cache</th><th>timp</th><th>răspuns</th></tr></thead><tbody id="l3Reads"></tbody></table>
+      </section>
+
+      <section class="card scenario">
+        <h2><span class="num">3</span> Defecte pe replici</h2>
+        <p class="explain">Fă o replică <b>lentă</b> (2 s), să dea <b>erori</b> sau s-o declari <b>indisponibilă</b>. Poți și să-i oprești de tot procesul. Urmărește în dreapta cum proxy-ul o marchează și o ocolește (circuitul trece în <i>open</i>).</p>
+        <div id="l3Replicas"></div>
+      </section>
+
+      <section class="card scenario">
+        <h2><span class="num">4</span> Scenariul critic — o replică încetinește sub încărcare</h2>
+        <p class="explain">Rulează automat două teste de încărcare, cu replica 1 lentă (2 s): întâi <b>fără protecții</b> (fără cache, fără timeout scurt), apoi <b>cu protecții</b>. Compară latențele p95/p99 și numărul de cereri pe secundă.</p>
+        <div class="row gap">
+          <label class="inline">durată test (s) <input id="l3CritDur" type="number" value="6" min="3" max="30" style="width:70px"></label>
+          <button class="primary" onclick="lab3Critical()">▶ Rulează automat comparația</button>
+        </div>
+        <div id="l3CritResult" class="result"></div>
+      </section>
+
+      <section class="card scenario">
+        <h2><span class="num">5</span> Test de încărcare manual (din browser)</h2>
+        <p class="explain">Trimite cereri în paralel cât timp alegi. 75% citesc 12 conturi „populare” (care se pot servi din cache), 25% conturi noi. În timpul testului poți apăsa butoanele de defecte de mai sus.</p>
+        <div class="row gap">
+          <label class="inline">clienți <input id="l3Clients" type="number" value="6" min="1" max="6" style="width:60px"></label>
+          <label class="inline">durată (s) <input id="l3Dur" type="number" value="5" min="1" max="60" style="width:60px"></label>
+          <button onclick="manualLoad()">▶ Pornește testul</button>
+          <span class="muted" style="font-size:12px">browserul permite max. 6 conexiuni simultane</span>
+        </div>
+        <div id="l3LoadResult" class="result"></div>
+      </section>
+
+      <section class="card scenario">
+        <h2><span class="num">6</span> Benchmark complet — cele 5 scenarii din raport</h2>
+        <p class="explain">Rulează programul de măsurare al laboratorului: pentru fiecare scenariu pornește o topologie nouă (pe porturile 8190–8193) și trimite cereri la rată fixă. Durează cam un minut.</p>
+        <div class="row gap">
+          <label class="inline">cereri/s <input id="l3Rate" type="number" value="400" min="50" max="2000" style="width:80px"></label>
+          <label class="inline">durată (s) <input id="l3BenchDur" type="number" value="4" min="1" max="30" style="width:60px"></label>
+          <button class="primary" onclick="runBench()">▶ Rulează benchmark-ul</button>
+        </div>
+        <div id="l3Bench" class="result"></div>
+      </section>
+    </div>
+
+    <section class="card lab12-only">
       <h2>Demo automat (programul <code>demo</code> din laborator)</h2>
       <div class="row gap">
         <select id="demoScenario"></select>
@@ -196,7 +266,12 @@
 
   <!-- ═══════════ dreapta: stare live ═══════════ -->
   <aside class="col live">
-    <section class="card">
+    <section class="card lab3-only">
+      <h2>Proxy · <code>:8090</code></h2>
+      <div id="proxyBox"><p class="muted">Sistemul nu rulează.</p></div>
+    </section>
+
+    <section class="card lab12-only">
       <h2>Broker · coada <code>plati</code></h2>
       <div id="brokerBox"><p class="muted">Brokerul nu rulează.</p></div>
     </section>
@@ -206,12 +281,12 @@
       <div id="accBox"><p class="muted">Serviciul nu rulează.</p></div>
     </section>
 
-    <section class="card">
+    <section class="card lab12-only">
       <h2>Registrele locale ale consumerilor</h2>
       <div id="ledgerBox"><p class="muted">Niciun registru încă (apar pentru consumerii cu efect local).</p></div>
     </section>
 
-    <section class="card">
+    <section class="card lab12-only">
       <h2>Dead-letter queue</h2>
       <div id="dlqBox"><p class="muted">Gol.</p></div>
     </section>
@@ -227,7 +302,7 @@
   <pre id="logView" class="logview"></pre>
 </section>
 
-<section class="card events">
+<section class="card events lab12-only">
   <h2>Evenimentele brokerului</h2>
   <table class="tbl"><thead><tr><th>ora</th><th>eveniment</th><th>mesaj</th><th>detalii</th></tr></thead><tbody id="evBody"></tbody></table>
 </section>

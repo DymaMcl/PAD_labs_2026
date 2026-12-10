@@ -455,7 +455,10 @@ pub fn build_spec(lab: &Lab, kind: Kind, q: &Query) -> Result<Spec, String> {
                 (s("CACHE_TTL"), ttl),
             ];
             if q.flag("bypass") {
+                // ca in benchmark-ul laboratorului: fara protectii, cu un
+                // deadline total generos (replica lenta blocheaza cererea)
                 spec.env.push((s("BYPASS_PROTECTION"), s("true")));
+                spec.env.push((s("TOTAL_TIMEOUT"), s("8s")));
             }
             spec
         }
