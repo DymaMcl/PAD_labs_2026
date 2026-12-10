@@ -2,18 +2,18 @@
 
 Autor: **Dumitru Micleușanu**
 
-Fiecare laborator este dezvoltat pe un branch separat:
+Acest branch (`laborator_2`) conține:
 
-| Branch        | Laborator                                   |
-|---------------|---------------------------------------------|
-| [`laborator_1`](https://github.com/DymaMcl/PAD_labs_2026/tree/laborator_1/laborator_1) | Comunicare fiabilă și mesagerie (producer → broker → consumer) |
-| [`laborator_2`](https://github.com/DymaMcl/PAD_labs_2026/tree/laborator_2/laborator_2) | RPC, contracte și integrare (serviciu gRPC de conturi) |
+| Laborator | Pe scurt |
+|---|---|
+| [Laboratorul 1](laborator_1) | Comunicare fiabilă și mesagerie: producer → broker → consumer, ACK/NACK, retry, deduplicare, ordonare, DLQ |
+| [Laboratorul 2](laborator_2) | RPC, contracte și integrare: serviciu gRPC de conturi (v1/v2), deadline, idempotență, fallback |
 
-## Interfața web (Rust)
+Celelalte laboratoare sunt pe branch-urile lor; branch-ul `main` conține versiunea finală, cu toate laboratoarele.
 
-Pe branch-urile `laborator_1` și `laborator_2`, folderul [`interfata_rust`](interfata_rust) conține un panou de control scris în Rust, pentru rularea și prezentarea laboratoarelor din browser:
+## Pornire — interfața web (Rust)
 
-```
-cd interfata_rust
-cargo run --release        # apoi deschide http://localhost:8080/
-```
+**Windows:** dublu-clic pe **`PORNESTE.bat`**. Browserul se deschide singur la <http://localhost:8080/>.
+**Linux / macOS:** `./porneste.sh`
+
+Ai nevoie de [Go 1.22+](https://go.dev/dl/) și [Rust](https://rustup.rs). La prima deschidere, panoul compilează singur programele laboratorului; apoi apeși **▶ Rulează automat** la scenariul dorit. Detalii: [`interfata_rust`](interfata_rust).
