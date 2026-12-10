@@ -11,7 +11,12 @@ pub struct Upstream {
     pub status: u16,
     pub content_type: String,
     pub body: Vec<u8>,
+    /// Antetele care descriu provenienta raspunsului (X-Cache, Age).
+    pub headers: Vec<(String, String)>,
 }
+
+/// Antetele transmise mai departe catre browser.
+const PASS_HEADERS: [&str; 2] = ["x-cache", "age"];
 
 /// Trimite o cerere catre 127.0.0.1:port si intoarce raspunsul complet.
 pub fn forward(
@@ -56,6 +61,7 @@ pub fn parse_response(raw: &[u8]) -> Result<Upstream, String> {
     let mut content_type = "application/octet-stream".to_string();
     let mut chunked = false;
     let mut length: Option<usize> = None;
+    let mut headers = Vec::new();
     for l in lines {
         if let Some((k, v)) = l.split_once(':') {
             let (k, v) = (k.trim(), v.trim());
@@ -67,6 +73,8 @@ pub fn parse_response(raw: &[u8]) -> Result<Upstream, String> {
                 chunked = true;
             } else if k.eq_ignore_ascii_case("content-length") {
                 length = v.parse().ok();
+            } else if PASS_HEADERS.iter().any(|h| k.eq_ignore_ascii_case(h)) {
+                headers.push((k.to_string(), v.to_string()));
             }
         }
     }
@@ -81,6 +89,7 @@ pub fn parse_response(raw: &[u8]) -> Result<Upstream, String> {
         status,
         content_type,
         body,
+        headers,
     })
 }
 
@@ -118,8 +127,9 @@ mod tests {
 
     #[test]
     fn parses_content_length_response() {
-        let raw = b"HTTP/1.1 201 Created\r\nContent-Type: application/json\r\nContent-Length: 5\r\n\r\n{\"a\"}";
+        let raw = b"HTTP/1.1 201 Created\r\nContent-Type: application/json\r\nX-Cache: HIT\r\nContent-Length: 5\r\n\r\n{\"a\"}";
         let r = parse_response(raw).unwrap();
+        assert_eq!(r.headers, vec![("X-Cache".to_string(), "HIT".to_string())]);
         assert_eq!(r.status, 201);
         assert_eq!(r.content_type, "application/json");
         assert_eq!(r.body, b"{\"a\"}");

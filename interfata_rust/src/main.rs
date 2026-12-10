@@ -1,5 +1,5 @@
 //! Panoul de control PAD (Rust): o interfata web locala pentru laboratoarele
-//! 1 si 2. Programul porneste un server HTTP pe localhost, afiseaza linkul si
+//! 1, 2 si 3. Programul porneste un server HTTP pe localhost, afiseaza linkul si
 //! deschide browserul. Din pagina se pornesc/opresc brokerul, serviciul de
 //! conturi, producerii si consumerii, se injecteaza defecte si se urmaresc
 //! cozile, soldurile si jurnalele in timp real.
@@ -120,9 +120,11 @@ fn main() {
     let labs = commands::detect_labs(&root);
     let go = go_version();
 
-    // daca portul e ocupat, incercam urmatoarele
+    // daca portul e ocupat, incercam urmatoarele, ocolind porturile folosite
+    // de laboratoare (broker 7070, serviciu 7080/7081, lab. 3 8090-8093/8190-8193)
+    let reserved = |p: u16| matches!(p, 7070 | 7080 | 7081 | 8090..=8093 | 8190..=8193);
     let mut bound = None;
-    for port in args.port..args.port.saturating_add(20) {
+    for port in (args.port..args.port.saturating_add(30)).filter(|p| !reserved(*p)) {
         if let Ok(l) = TcpListener::bind(("127.0.0.1", port)) {
             bound = Some((l, port));
             break;

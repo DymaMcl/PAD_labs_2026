@@ -131,6 +131,8 @@ pub struct Response {
     pub status: u16,
     pub content_type: String,
     pub body: Vec<u8>,
+    /// Antete suplimentare (ex. X-Cache transmis de la proxy-ul lab. 3).
+    pub headers: Vec<(String, String)>,
 }
 
 impl Response {
@@ -139,6 +141,7 @@ impl Response {
             status,
             content_type: "application/json; charset=utf-8".into(),
             body: body.into_bytes(),
+            headers: Vec::new(),
         }
     }
 
@@ -158,6 +161,7 @@ impl Response {
             status: 200,
             content_type: content_type.into(),
             body: body.as_bytes().to_vec(),
+            headers: Vec::new(),
         }
     }
 }
@@ -167,6 +171,8 @@ pub fn reason(status: u16) -> &'static str {
         200 => "OK",
         201 => "Created",
         204 => "No Content",
+        429 => "Too Many Requests",
+        504 => "Gateway Timeout",
         400 => "Bad Request",
         404 => "Not Found",
         405 => "Method Not Allowed",
@@ -181,8 +187,15 @@ pub fn reason(status: u16) -> &'static str {
 
 /// Scrie raspunsul si inchide logic conexiunea (Connection: close).
 pub fn write_response(stream: &mut TcpStream, r: &Response) -> io::Result<()> {
+    let mut extra = String::new();
+    for (k, v) in &r.headers {
+        // doar caractere sigure intr-un antet HTTP
+        if k.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') && !v.contains(['\r', '\n']) {
+            extra.push_str(&format!("{k}: {v}\r\n"));
+        }
+    }
     let head = format!(
-        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n{extra}Connection: close\r\n\r\n",
         r.status,
         reason(r.status),
         r.content_type,
