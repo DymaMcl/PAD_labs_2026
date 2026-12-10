@@ -34,6 +34,7 @@ const DEMOS = {
 // ───────────────────────── utilitare HTTP ─────────────────────────
 
 function toast(msg, err) {
+  if (err) S.lastError = msg;
   const t = $("toast");
   t.textContent = msg;
   t.className = "toast show" + (err ? " err" : "");
@@ -194,19 +195,23 @@ async function build() {
 }
 
 async function ensureBuilt(resultId) {
-  if (await refreshBuilt()) return true;
-  if (resultId) step(resultId, "Compilez laboratorul (prima dată)…");
-  let ids;
-  if (isRunning("build")) ids = S.procs.filter((p) => p.kind === "build" && p.status === "running").map((p) => p.id);
-  else { const b = await build(); if (!b) return false; ids = b.ids; }
-  for (const id of ids) {
-    const p = await waitExit(id, 240000);
-    if (!p || p.exit_code !== 0) {
-      if (resultId) setResult(resultId, '<div class="verdict bad">Compilarea a eșuat — vezi jurnalul.</div>');
-      return false;
+  for (let round = 0; round < 3; round++) {
+    await refreshState();
+    const running = S.procs.filter((p) => p.kind === "build" && p.status === "running");
+    if (!running.length && (await refreshBuilt())) return true;
+    if (resultId) step(resultId, "Compilez laboratorul (prima dată durează până la un minut)…");
+    let ids = running.map((p) => p.id);
+    if (!ids.length) { const b = await build(); if (!b) return false; ids = b.ids; }
+    for (const id of ids) {
+      const p = await waitExit(id, 300000);
+      if (!p || p.exit_code !== 0) {
+        S.lastError = "compilarea a eșuat — vezi jurnalul „compilare”";
+        return false;
+      }
     }
+    await sleep(300); // un al doilea pas de compilare poate porni imediat dupa primul
   }
-  return true;
+  return refreshBuilt();
 }
 
 async function resetData() {
@@ -332,21 +337,21 @@ async function lab1Critical() {
   const naive = document.querySelector("input[name=l1mode]:checked").value === "naiv";
   const name = naive ? "c-naiv" : "c-idem";
   const R = "l1Result";
-  if (!(await freshStart(R))) return;
+  if (!(await freshStart(R))) return false;
   step(R, "Pornesc brokerul (lease 3 secunde)…");
-  if (!(await ensureBroker(3))) return;
+  if (!(await ensureBroker(3))) return false;
   step(R, "Producer-ul trimite 5 plăți de 100 pe ACC-1…");
   const p = await startProducerWith({ count: 5, accounts: 1, amount: 100 });
-  if (!p) return;
+  if (!p) return false;
   await waitExit(p.id);
   step(R, `Pornesc consumer-ul ${naive ? "NAIV" : "IDEMPOTENT"}, care cade după efectul mesajului #3…`);
   const c = await startConsumerWith({ name, crash: 3, naive: naive ? 1 : "", lease: 3 });
-  if (!c) return;
+  if (!c) return false;
   const ended = await waitExit(c.id, 15000);
   step(R, `Consumer-ul a căzut (cod ${ended.exit_code}) fără ACK. Aștept 3,5 s să expire lease-ul, apoi îl repornesc…`);
   await sleep(3500);
   const c2 = await startConsumerWith({ name, naive: naive ? 1 : "", lease: 3 });
-  if (!c2) return;
+  if (!c2) return false;
   await waitUntil(async () => S.broker && S.broker.counters.acked >= 5, 10000);
   await sleep(500);
   await api("/api/stop", { id: c2.id });
@@ -370,18 +375,18 @@ async function lab1Ordering() {
 
 async function lab2Critical() {
   const R = "l2Result";
-  if (!(await freshStart(R))) return;
+  if (!(await freshStart(R))) return false;
   step(R, "Pornesc brokerul și serviciul de conturi…");
-  if (!(await ensureLab2Services())) return;
+  if (!(await ensureLab2Services())) return false;
   step(R, "Configurez serviciul să PIARDĂ următorul răspuns (după ce execută operația)…");
-  if (!(await setFaults({ drop_response_next: 1 }))) return;
+  if (!(await setFaults({ drop_response_next: 1 }))) return false;
   step(R, "Producer-ul trimite o plată de 100 pe ACC-1…");
   const p = await startProducerWith({ count: 1, accounts: 1, amount: 100 });
-  if (!p) return;
+  if (!p) return false;
   await waitExit(p.id);
   step(R, "Pornesc consumer-ul, care apelează serviciul prin gRPC…");
   const c = await startConsumerWith({ name: "c1", effect: "remote" });
-  if (!c) return;
+  if (!c) return false;
   await waitUntil(async () => S.broker && S.broker.counters.acked >= 1, 15000);
   await sleep(600);
   await api("/api/stop", { id: c.id });
@@ -392,6 +397,18 @@ async function lab2Critical() {
   setResult(R, `<div class="verdict ${good ? "good" : "bad"}">sold ACC-1 = <b>${bal}</b> (corect 100) · executată: <b>${s.executed}</b> dată ·
     răspunsuri pierdute: <b>${s.responses_dropped}</b> · reluată din registru: <b>${s.replayed}</b><br>
     ${good ? "✓ Răspunsul s-a pierdut, clientul a reîncercat cu aceeași cheie, iar serviciul a răspuns „deja făcut” fără să mai pună banii." : "✗ rezultat neașteptat — vezi jurnalul consumer-ului"}</div>`);
+}
+
+/** Rulează un scenariu automat; dacă se oprește, afișează motivul în loc de „⏳”. */
+async function runScenario(resultId, fn) {
+  S.lastError = "";
+  try {
+    if ((await fn()) === false) {
+      setResult(resultId, `<div class="verdict bad">Scenariul s-a oprit: ${esc(S.lastError || "vezi jurnalele de mai jos")}. Apasă din nou „Rulează automat”.</div>`);
+    }
+  } catch (e) {
+    setResult(resultId, `<div class="verdict bad">Eroare neașteptată: ${esc(e.message || e)}</div>`);
+  }
 }
 
 // ───────────────────────── consumer manual (lab 1) ─────────────────────────
@@ -813,19 +830,19 @@ async function manualLoad() {
 async function lab3Critical() {
   const R = "l3CritResult";
   const secs = Math.min(30, Math.max(3, +$("l3CritDur").value || 6));
-  if (!(await ensureBuilt(R))) return;
+  if (!(await ensureBuilt(R))) return false;
   step(R, "Pornesc cele 3 replici…");
-  if (!(await startLab3System({ cache_ttl: "0s", bypass: 1 }))) return;
+  if (!(await startLab3System({ cache_ttl: "0s", bypass: 1 }))) return false;
 
   step(R, "Testul A: proxy FĂRĂ protecții și fără cache; replica 1 devine lentă (2 s)…");
-  if (!(await restartProxy({ cache_ttl: "0s", bypass: 1 }))) return;
+  if (!(await restartProxy({ cache_ttl: "0s", bypass: 1 }))) return false;
   for (const i of [1, 2, 3]) await setReplicaFault(i, "normal", true);
   await setReplicaFault(1, "slow", true);
   const a = await runLoad(6, secs);
   await setReplicaFault(1, "normal", true);
 
   step(R, "Testul B: proxy CU protecții (timeout, retry, circuit breaker, bulkhead) și cache 1 s; replica 1 lentă…");
-  if (!(await restartProxy({ cache_ttl: "1s" }))) return;
+  if (!(await restartProxy({ cache_ttl: "1s" }))) return false;
   for (let k = 1; k <= 12; k++) await fetch(`${L3}/accounts/ACC-${k}`);
   await setReplicaFault(1, "slow", true);
   const b = await runLoad(6, secs);
