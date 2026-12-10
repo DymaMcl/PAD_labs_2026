@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laborator 3 · Cache și reziliență</title>
+<style>
+:root{color-scheme:dark;--bg:#101821;--panel:#182431;--border:#354658;--text:#f0f5fa;--muted:#b4c3d3;--accent:#9ce3c3;--warn:#ffbf9e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
+header,main{max-width:1120px;margin:auto;padding:24px}header{padding-top:42px}h1,h2,p{margin:0}h1{font-size:clamp(1.8rem,4vw,3rem);letter-spacing:-.035em}h2{font-size:1.15rem;margin-bottom:14px}header p,small{color:var(--muted)}
+main{display:grid;gap:18px;padding-top:0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}section{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:20px;min-width:0}
+form,.actions{display:flex;align-items:end;flex-wrap:wrap;gap:10px}label{display:grid;gap:4px;color:var(--muted);font-size:.9rem}label.check{display:flex;align-items:center;align-self:center;gap:6px}
+input,select,button{border-radius:8px;border:1px solid var(--border);padding:8px 11px;font:inherit;color:var(--text);background:var(--bg);max-width:100%}input[type=number]{width:105px}button{cursor:pointer}button.primary{background:var(--accent);color:#10231f;border-color:var(--accent);font-weight:650}button:disabled{opacity:.5;cursor:wait}
+output{display:block;margin-top:12px;color:var(--muted);overflow-wrap:anywhere;white-space:pre-wrap;min-height:1.5em}.error{color:var(--warn)}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:10px;margin:0 0 16px}dl div{background:var(--bg);border-radius:8px;padding:9px 12px}dt{color:var(--muted);font-size:.85rem}dd{margin:0;color:var(--accent);font:1.4rem ui-monospace,monospace}
+table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:7px 8px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}th{color:var(--muted)}td.ok{color:var(--accent)}td.bad{color:var(--warn)}:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}header,main{padding-left:14px;padding-right:14px}}
+</style>
+</head>
+<body>
+<header><h1>Cache și reziliență</h1><p>PAD · Laborator 3</p></header>
+<main>
+<section aria-labelledby="live-title">
+<h2 id="live-title">Starea proxy-ului</h2>
+<dl id="counters"></dl>
+<table><thead><tr><th>Replică</th><th>Sondă HTTP</th><th>Circuit</th></tr></thead><tbody id="backends"></tbody></table>
+<output id="stats-status"></output>
+</section>
+<div class="grid">
+<section aria-labelledby="account-title">
+<h2 id="account-title">Citire cont</h2>
+<form id="account">
+<label>Cont <input id="account-id" value="ACC-1" required pattern="ACC-[0-9]{1,9}"></label>
+<button class="primary">Citește</button>
+<button type="button" id="invalidate">Invalidează cache-ul</button>
+</form>
+<output id="account-result">Citește același cont de două ori pentru a vedea MISS și HIT.</output>
+</section>
+<section aria-labelledby="fault-title">
+<h2 id="fault-title">Injectare defect</h2>
+<form id="fault">
+<label>Replică <select id="replica" required></select></label>
+<label>Latență (ms) <input id="latency" type="number" min="0" max="60000" value="2000" required></label>
+<label>Erori (%) <input id="errors" type="number" min="0" max="100" step="0.1" value="0" required></label>
+<label class="check"><input id="down" type="checkbox"> Indisponibilă</label>
+<button class="primary" id="apply" disabled>Aplică</button>
+<button type="button" id="restore" disabled>Restabilește replica</button>
+</form>
+<output id="fault-result"></output>
+</section>
+</div>
+<section aria-labelledby="burst-title">
+<h2 id="burst-title">Test scurt de încărcare</h2>
+<form id="burst">
+<label>Cereri <input id="count" type="number" min="1" max="100" value="36" required></label>
+<label>Paralelism <input id="parallel" type="number" min="1" max="24" value="18" required></label>
+<label>Chei <select id="keys"><option value="distinct">Conturi distincte</option><option value="same">Contul selectat</option></select></label>
+<button class="primary">Rulează testul</button>
+</form>
+<output id="burst-result">Aplică un defect înainte de test pentru a urmări reîncercările, circuitul și respingerile.</output>
+</section>
+</main>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+function display(id, message, error = false) {
+  const target = el(id);
+  target.textContent = message;
+  target.classList.toggle('error', error);
+}
+const labels = {hit:'HIT', miss:'MISS', stale:'STALE', retries:'Retry', rejected:'Bulkhead', unavailable:'Eșecuri upstream'};
+function cell(tag, value, style = '') {
+  const node = document.createElement(tag);
+  node.textContent = value;
+  node.className = style;
+  return node;
+}
+let refreshing = false;
+async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    const response = await fetch('/stats', {cache:'no-store', signal:AbortSignal.timeout(2000)});
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const stats = await response.json();
+    el('counters').replaceChildren(...Object.entries(labels).map(([key, label]) => {
+      const item = document.createElement('div');
+      item.append(cell('dt', label), cell('dd', stats[key]));
+      return item;
+    }));
+    const backends = Object.entries(stats.backends).sort((a,b) => a[1].index - b[1].index);
+    el('backends').replaceChildren(...backends.map(([url, backend]) => {
+      const row = document.createElement('tr');
+      row.append(cell('td', url), cell('td', backend.healthy ? 'Sănătoasă' : 'Indisponibilă', backend.healthy ? 'ok' : 'bad'), cell('td', backend.breaker));
+      return row;
+    }));
+    const selected = el('replica').value;
+    if (el('replica').options.length !== backends.length) {
+      el('replica').replaceChildren(...backends.map(([url, backend]) => new Option(url, backend.index)));
+      if (selected) el('replica').value = selected;
+    }
+    el('apply').disabled = el('restore').disabled = !backends.length || faultPending;
+    display('stats-status', '');
+  } catch (error) {
+    display('stats-status', 'Starea proxy-ului este indisponibilă: ' + error.message, true);
+  } finally {
+    refreshing = false;
+  }
+}
+
+async function readAccount(id) {
+  const start = performance.now();
+  try {
+    const response = await fetch('/accounts/' + encodeURIComponent(id), {cache:'no-store', signal:AbortSignal.timeout(10000)});
+    const body = await response.text();
+    return {status:response.status, cache:response.headers.get('X-Cache'), age:response.headers.get('Age'), body, ms:performance.now()-start};
+  } catch (error) {
+    return {status:0, body:error.message, ms:performance.now()-start};
+  }
+}
+el('account').addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = event.submitter;
+  if (button) button.disabled = true;
+  try {
+    const sample = await readAccount(el('account-id').value);
+    const age = sample.age === null || sample.age === undefined ? '' : ' · Age ' + sample.age + ' s';
+    display('account-result', (sample.status ? 'HTTP ' + sample.status : 'Eroare de rețea') + ' · ' + (sample.cache || '—') + age + ' · ' + sample.ms.toFixed(1) + ' ms\n' + sample.body, sample.status !== 200);
+    await refresh();
+  } finally {
+    if (button) button.disabled = false;
+  }
+});
+el('invalidate').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const response = await fetch('/admin/cache', {method:'DELETE', signal:AbortSignal.timeout(2000)});
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    display('account-result', 'Cache invalidat.');
+    await refresh();
+  } catch (error) {
+    display('account-result', error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+let faultPending = false;
+async function setFault(reset) {
+  if (faultPending || el('replica').value === '') return;
+  faultPending = true;
+  el('apply').disabled = el('restore').disabled = true;
+  const replica = el('replica');
+  replica.disabled = true;
+  try {
+    const payload = reset ? {} : {latency_ms:el('latency').valueAsNumber, error_rate:el('errors').valueAsNumber / 100, down:el('down').checked};
+    const response = await fetch('/admin/backends/' + replica.value + '/faults', {
+      method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload), signal:AbortSignal.timeout(2000)
+    });
+    if (!response.ok) throw new Error('HTTP ' + response.status + ' · ' + (await response.text()).trim());
+    display('fault-result', reset ? 'Defectele au fost eliminate.' : 'Defectul a fost aplicat.');
+  } catch (error) {
+    display('fault-result', error.message, true);
+  } finally {
+    faultPending = false;
+    replica.disabled = false;
+    el('apply').disabled = el('restore').disabled = !replica.options.length;
+    await refresh();
+  }
+}
+el('fault').addEventListener('submit', event => { event.preventDefault(); setFault(false); });
+el('restore').addEventListener('click', () => setFault(true));
+
+el('burst').addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = event.submitter;
+  if (button) button.disabled = true;
+  const count = el('count').valueAsNumber;
+  const parallel = Math.min(count, el('parallel').valueAsNumber);
+  const same = el('keys').value === 'same';
+  const account = el('account-id');
+  if (same && !account.reportValidity()) {
+    if (button) button.disabled = false;
+    return;
+  }
+  const accountID = account.value;
+  const base = Math.floor(Math.random()*899999000) + 100000;
+  const samples = [];
+  let next = 0;
+  display('burst-result', 'Test în curs…');
+  async function worker() {
+    while (next < count) {
+      const index = next++;
+      samples.push(await readAccount(same ? accountID : 'ACC-' + (base + index)));
+    }
+  }
+  try {
+    await Promise.all(Array.from({length:parallel}, worker));
+    const times = samples.map(sample => sample.ms).sort((a,b) => a-b);
+    const percentile = p => times[Math.ceil(p*times.length)-1].toFixed(1);
+    const failures = samples.filter(sample => sample.status < 200 || sample.status >= 300).length;
+    const tally = key => Object.entries(samples.reduce((tally, sample) => {
+      const label = sample[key] || '—';
+      tally[label] = (tally[label] || 0) + 1;
+      return tally;
+    }, {})).map(([label,value]) => label + ' × ' + value).join(' · ');
+    display('burst-result', 'p50 ' + percentile(.50) + ' ms · p95 ' + percentile(.95) + ' ms · p99 ' + percentile(.99) + ' ms\nErori: ' + failures + '/' + count + '\nHTTP: ' + tally('status') + '\nCache: ' + tally('cache'));
+    await refresh();
+  } finally {
+    if (button) button.disabled = false;
+  }
+});
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>
