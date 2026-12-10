@@ -82,7 +82,7 @@
         <div class="row gap">
           <label class="radio"><input type="radio" name="l1mode" value="naiv" checked> NAIV</label>
           <label class="radio"><input type="radio" name="l1mode" value="idem"> IDEMPOTENT</label>
-          <button class="primary" onclick="lab1Critical()">▶ Rulează automat</button>
+          <button class="primary" onclick="runScenario('l1Result', lab1Critical)">▶ Rulează automat</button>
         </div>
         <ol class="steps">
           <li><button class="step" onclick="ensureBroker(3)">Pornește brokerul (lease 3s)</button></li>
@@ -136,7 +136,7 @@
         <h2><span class="num">1</span> Scenariul critic — răspunsul se pierde după efectuarea operației</h2>
         <p class="explain">Consumer-ul cere serviciului „pune 100 pe ACC-1”. Serviciul execută și salvează operația, dar <b>răspunsul se pierde</b>. Clientul nu știe dacă s-a executat; reîncearcă cu <b>aceeași cheie de idempotență</b>, iar serviciul răspunde „deja făcut” fără să mai pună banii.</p>
         <div class="row gap">
-          <button class="primary" onclick="lab2Critical()">▶ Rulează automat</button>
+          <button class="primary" onclick="runScenario('l2Result', lab2Critical)">▶ Rulează automat</button>
         </div>
         <ol class="steps">
           <li><button class="step" onclick="ensureLab2Services()">Pornește brokerul și serviciul de conturi</button></li>
@@ -225,7 +225,7 @@
         <p class="explain">Rulează automat două teste de încărcare, cu replica 1 lentă (2 s): întâi <b>fără protecții</b> (fără cache, fără timeout scurt), apoi <b>cu protecții</b>. Compară latențele p95/p99 și numărul de cereri pe secundă.</p>
         <div class="row gap">
           <label class="inline">durată test (s) <input id="l3CritDur" type="number" value="6" min="3" max="30" style="width:70px"></label>
-          <button class="primary" onclick="lab3Critical()">▶ Rulează automat comparația</button>
+          <button class="primary" onclick="runScenario('l3CritResult', lab3Critical)">▶ Rulează automat comparația</button>
         </div>
         <div id="l3CritResult" class="result"></div>
       </section>

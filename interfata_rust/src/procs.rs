@@ -320,6 +320,7 @@ mod tests {
                 dir: None,
                 unique: false,
                 oneshot: true,
+                ports: vec![],
             },
         )
     }
