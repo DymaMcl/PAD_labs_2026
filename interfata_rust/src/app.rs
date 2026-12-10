@@ -1,6 +1,6 @@
 //! Rutele API ale panoului.
 
-use crate::commands::{build_spec, valid_name, Kind, Lab, LAB3_PROXY_PORT};
+use crate::commands::{build_spec, port_busy, valid_name, Kind, Lab, LAB3_PROXY_PORT};
 use crate::http::{Request, Response};
 use crate::json;
 use crate::procs::Supervisor;
@@ -136,6 +136,18 @@ impl App {
         };
         if kind != Kind::Build && self.sup.is_running("build", None) {
             return Response::error(409, "compilarea este in curs, asteapta sa se termine");
+        }
+        if spec.unique && self.sup.is_running(kind.as_str(), Some(&spec.name)) {
+            return Response::error(409, &format!("{} ruleaza deja", spec.name));
+        }
+        if let Some(p) = spec.ports.iter().find(|p| port_busy(**p)) {
+            return Response::error(
+                409,
+                &format!(
+                    "portul {p} este ocupat de alt program (probabil o instanta ramasa pornita de data trecuta). \
+                     Inchide-o (sau reporneste calculatorul) si incearca din nou."
+                ),
+            );
         }
         match self.sup.start(&lab, spec) {
             Ok(id) => {
