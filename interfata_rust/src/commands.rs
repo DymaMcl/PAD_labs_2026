@@ -153,6 +153,8 @@ pub struct Spec {
     pub unique: bool,
     /// Procesul se termina singur (compilare, producer, demo, benchmark).
     pub oneshot: bool,
+    /// Porturile pe care procesul trebuie sa le poata deschide.
+    pub ports: Vec<u16>,
 }
 
 impl Spec {
@@ -166,6 +168,7 @@ impl Spec {
             dir: None,
             unique: true,
             oneshot: false,
+            ports: Vec::new(),
         }
     }
 
@@ -486,7 +489,32 @@ pub fn build_spec(lab: &Lab, kind: Kind, q: &Query) -> Result<Spec, String> {
             spec
         }
     };
+    let mut spec = spec;
+    spec.ports = match kind {
+        Kind::Broker => vec![7070],
+        Kind::Accounts => vec![7080, 7081],
+        Kind::Proxy => vec![LAB3_PROXY_PORT],
+        Kind::Replica => {
+            let i = int(q, "index", 1, 3, 1)? as usize;
+            vec![LAB3_REPLICA_PORTS[i - 1]]
+        }
+        Kind::Bench => (LAB3_BENCH_PORT..LAB3_BENCH_PORT + 4).collect(),
+        _ => vec![],
+    };
     Ok(spec)
+}
+
+/// Este portul local ocupat de alt program? (ceva raspunde pe el sau nu il
+/// putem deschide). Verificam ambele, pentru ca pe Windows un serviciu care
+/// asculta pe toate interfetele nu impiedica mereu deschiderea pe 127.0.0.1.
+pub fn port_busy(port: u16) -> bool {
+    use std::net::{SocketAddr, TcpListener, TcpStream};
+    use std::time::Duration;
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    if TcpStream::connect_timeout(&addr, Duration::from_millis(150)).is_ok() {
+        return true;
+    }
+    TcpListener::bind(addr).is_err()
 }
 
 #[cfg(test)]
@@ -609,6 +637,28 @@ mod tests {
         assert!(build_spec(&l3, Kind::Build, &Query::parse("part=backend")).is_err());
         let main = build_spec(&l3, Kind::Build, &Query::default()).unwrap();
         assert!(main.dir.is_none() && main.args.contains(&"./cmd/...".to_string()));
+    }
+
+    #[test]
+    fn ports_per_kind_and_busy_detection() {
+        let l3 = lab("lab3");
+        assert_eq!(
+            build_spec(&l3, Kind::Replica, &Query::parse("index=3"))
+                .unwrap()
+                .ports,
+            vec![8093]
+        );
+        assert_eq!(
+            build_spec(&lab("lab2"), Kind::Accounts, &Query::default())
+                .unwrap()
+                .ports,
+            vec![7080, 7081]
+        );
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        assert!(port_busy(port));
+        drop(l);
+        assert!(!port_busy(port));
     }
 
     #[test]
