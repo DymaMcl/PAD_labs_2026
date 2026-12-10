@@ -138,5 +138,14 @@ button.bad { background: var(--bad); border-color: var(--bad); }
 .toast.show { opacity: 1; transform: none; }
 .toast.err { background: var(--bad); }
 
-body.lab-lab1 .lab2-only { display: none !important; }
-body.lab-lab2 .lab1-only { display: none !important; }
+body.lab-lab1 .lab2-only, body.lab-lab1 .lab3-only { display: none !important; }
+body.lab-lab2 .lab1-only, body.lab-lab2 .lab3-only { display: none !important; }
+body.lab-lab3 .lab1-only, body.lab-lab3 .lab2-only, body.lab-lab3 .lab12-only { display: none !important; }
+
+a.linkbtn { font: 600 13px var(--sans); padding: 7px 12px; border-radius: 6px; border: 1px solid var(--line); color: var(--accent-2); text-decoration: none; }
+a.linkbtn:hover { background: #f3f6fa; }
+.replica { display: grid; grid-template-columns: 110px 1fr; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid #f0f2f6; }
+.replica:last-child { border-bottom: 0; }
+.replica .rn { font-weight: 700; }
+.replica .rs { font: 11px var(--mono); color: var(--muted); }
+.cmp td.good { color: var(--ok); font-weight: 700; } .cmp td.bad { color: var(--bad); font-weight: 700; }
